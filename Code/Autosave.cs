@@ -1,8 +1,8 @@
 using System.Globalization;
-using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using HarmonyLib;
 using KSA;
+using QoLity;
 using StarMap.API;
 
 namespace Autosave;
@@ -15,9 +15,7 @@ public partial class Mod
     private static int _minutes = 5;
     private static int _keep = 3;
 
-    private static bool _open;
     private static double _flown;      // seconds of real time since the last autosave, not counting pauses and the editor
-    private static bool _ready;
 
     private static string SettingsFile => Path.Combine(KSA.Constants.DocumentsFolderPath, "Autosave.settings.txt");
 
@@ -30,13 +28,11 @@ public partial class Mod
             var harmony = new Harmony("autosave.patches");
             harmony.Patch(Method(typeof(InputEvents), "ApplyInputEvents"), postfix: Hook(nameof(EveryFrame)));
             harmony.Patch(Method(typeof(Program), "OnGameLoaded"), postfix: Hook(nameof(AfterGameLoaded)));
-            _ready = true;
+            QoLityMenu.Add(3, ModName, DrawPage);
             Log("ready");
         }
         catch (Exception e) { Log($"could not start, the game may have changed: {e.Message}"); }
     }
-
-    private static void MenuClicked() => _open = !_open;
 
     // ---------------------------------------------------------------- saving
 
@@ -82,27 +78,19 @@ public partial class Mod
         return oldest == "" ? "autosave-1" : oldest;
     }
 
-    // ---------------------------------------------------------------- the window
+    // ---------------------------------------------------------------- its page in the QoLity menu
 
     [StarMapAfterGui]
-    public void OnAfterGui(double dt)
+    public void OnAfterGui(double dt) => QoLityMenu.Draw();
+
+    private static void DrawPage()
     {
-        if (!_open || !_ready) return;
-        if (!ConsoleStyle.BeginWindow("AutosaveSettings", "AUTOSAVE", "MOD", ref _open, new float2(430, 270) * ImGuiHelper.InterfaceScale)) return;
-        ConsoleStyle.BeginBody();
-        ConsoleStyle.PushWidgetStyle();
-        var changed = ImGui.Checkbox("Save by itself while flying"u8, ref _on);
-        ImGui.SetNextItemWidth(170 * ImGuiHelper.InterfaceScale);
-        changed |= ImGui.SliderInt("minutes between saves"u8, ref _minutes, 1, 30);
-        ImGui.SetNextItemWidth(170 * ImGuiHelper.InterfaceScale);
-        changed |= ImGui.SliderInt("saves to keep"u8, ref _keep, 1, 10);
-        _minutes = Math.Clamp(_minutes, 1, 30);
-        _keep = Math.Clamp(_keep, 1, 10);
+        QoLityMenu.Header("SETTINGS");
+        var changed = QoLityMenu.Switch("Save by itself while flying", ref _on);
+        changed |= QoLityMenu.Slider("Time between saves", ref _minutes, 1, 30, " min");
+        changed |= QoLityMenu.Slider("Saves to keep", ref _keep, 1, 10, "");
         var left = TimeSpan.FromSeconds(Math.Max(0, _minutes * 60 - _flown));
-        ImGui.TextDisabled(!_on ? "Off" : $"Next save after {left:m\\:ss} of flying");
-        ConsoleStyle.PopWidgetStyle();
-        ConsoleStyle.EndBody();
-        ConsoleStyle.EndWindow();
+        QoLityMenu.Row("Next save after", _on ? $"{left:m\\:ss} of flying" : "Off");
         if (changed) SaveSettings();
     }
 
